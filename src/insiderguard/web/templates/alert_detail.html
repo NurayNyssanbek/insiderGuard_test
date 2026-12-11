@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Alert {{ a.alert.alert_id }}{% endblock %}
+{% block content %}
+{% set al = a.alert %}
+<div class="eyebrow"><a href="/alerts?day={{ al.day_index }}">Alerts</a> › Alert details</div>
+<div class="row" style="align-items: flex-start">
+  <aside class="card grow-1" style="max-width: 360px; display: flex; flex-direction: column; gap: 18px">
+    <div>
+      <div class="mono muted small">Alert ID: {{ al.alert_id }}</div>
+      <h1 style="font-size: 22px; margin: 6px 0">Anomalous user-day</h1>
+      <div class="muted">{{ al.user }} deviates from {% if al.cold_start %}the organisation's norm (cold start){% else %}their own 30-day baseline{% endif %} on day {{ al.day_index }} ({{ a.date }}).</div>
+    </div>
+    <div class="risk">
+      <span class="stripe"></span>
+      <div>
+        <div class="eyebrow">Hybrid risk score</div>
+        <div class="big">{{ (al.score * 100)|round(1) }}</div>
+        <div class="small" style="font-weight: 600; color: #9A1C14">RANK #{{ al.rank }} OF {{ "{:,}".format(a.n_scored) }} TODAY</div>
+      </div>
+    </div>
+    <div style="border: 1px solid #E1E5EA; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+      <div style="font-size: 12px; font-weight: 600">How was this calculated? <span class="muted" style="font-weight: 400">(percentile today)</span></div>
+      {% for c in a.components %}
+        <div style="display: flex; align-items: center; gap: 8px; font-size: 13px">
+          <span style="flex: 1; {% if c.in_hybrid %}font-weight: 600{% else %}color: #5B6470{% endif %}">{{ c.name }}</span>
+          <span class="meter" style="width: 70px"><span style="width: {{ (c.percentile * 100)|round }}%; background: {% if c.in_hybrid %}#1D6B45{% else %}#8A949F{% endif %}"></span></span>
+          <span class="mono" style="width: 44px; text-align: right">{{ (c.percentile * 100)|round(1) }}</span>
+        </div>
+      {% endfor %}
+      <div class="muted small">Bold = components of the hybrid; w = {{ meta.hybrid_weight }}</div>
+    </div>
+    <div>
+      <div class="eyebrow" style="margin-bottom: 8px">User entity</div>
+      <a href="/users/{{ al.user }}?day={{ al.day_index }}" style="display: flex; align-items: center; gap: 10px">
+        <span class="avatar">{{ al.user[:1] }}</span>
+        <span><span style="display: block; font-weight: 700">{{ al.user }}</span><span class="muted small">{{ a.user.role or 'unknown role' }}{% if a.user.department %} · {{ a.user.department }}{% endif %}</span></span>
+      </a>
+      <div class="muted small" style="margin-top: 8px; line-height: 1.7">Active days: {{ a.user.active_days }} · alerts: {{ a.user.alerts }}</div>
+    </div>
+    <div>
+      <div class="eyebrow" style="margin-bottom: 8px">Analyst verdict</div>
+      <form method="post" action="/alerts/{{ al.alert_id }}/verdict" class="verdicts">
+        <button class="confirmed {% if a.verdict.verdict == 'confirmed' %}on{% endif %}" name="verdict" value="confirmed">Confirm insider threat</button>
+        <button class="benign {% if a.verdict.verdict == 'benign' %}on{% endif %}" name="verdict" value="benign">Mark as benign</button>
+        <button class="follow_up {% if a.verdict.verdict == 'follow_up' %}on{% endif %}" name="verdict" value="follow_up">Needs follow-up</button>
+        <label class="sr-only" for="comment">Comment</label>
+        <textarea id="comment" name="comment" rows="2" placeholder="Comment (optional)">{{ a.verdict.comment or '' }}</textarea>
+      </form>
+      <div class="muted small" style="margin-top: 6px">Status: {{ m.pill(a.status) }}{% if a.verdict.at %} · {{ a.verdict.at[:16].replace('T', ' ') }} UTC{% endif %}</div>
+    </div>
+    <div class="gt">Evaluation only (hidden from analysts in production): ground truth =
+      {% if al.label %}<b style="color: #9A1C14">malicious</b>, scenario {{ al.scenario }} — {{ a.scenario_name }}{% else %}benign{% endif %}</div>
+  </aside>
+
+  <div class="grow-2" style="display: flex; flex-direction: column; gap: 16px">
+    <div class="head" style="align-items: center">
+      <h2>{{ a.reasons|length }} top contributing features</h2>
+      <a class="btn outline" href="/users/{{ al.user }}?day={{ al.day_index }}">Open user profile</a>
+    </div>
+    {% for r in a.reasons %}
+    <details class="reason" {% if loop.first %}open{% endif %}>
+      <summary>
+        <div class="top"><span class="title">{% if r.basis == 'own' %}Personal deviation{% else %}Deviation from organisation{% endif %} #{{ loop.index }}</span><span class="muted small">{{ r.domain }} log</span></div>
+        <div class="cols">
+          <div><div class="k">Feature</div><div class="mono" style="margin-top: 6px; font-weight: 500">{{ r.feature }}</div><div class="muted small">{{ r.label }}</div></div>
+          <div><div class="k">Today</div><div class="v">{{ r.value|fmt(0 if r.value == r.value|round else 1) }}</div></div>
+          <div><div class="k">{% if r.basis == 'own' %}Own norm (30 d){% else %}Org norm{% endif %}</div><div class="v" style="color: #3D4651">{{ r.norm|fmt(1) }}</div></div>
+          <div><div class="k">Deviation</div><div class="v" style="color: {{ m.color(r.z) }}">{{ r.z }}σ</div></div>
+          <div><div class="k">Global view</div><div class="v" style="color: #5B6470">{{ r.z_global }}σ</div></div>
+        </div>
+      </summary>
+      <div class="more">
+        <div>
+          <div style="font-size: 13px; font-weight: 600; margin-bottom: 10px">Last {{ r.history|length }} active days</div>
+          {% set peak = [r.history|map(attribute='value')|max, 0.001]|max %}
+          <div class="bars" style="height: 90px">
+            {% for h in r.history %}<span title="{{ h.day }}: {{ h.value|fmt(1) }}" style="height: {{ [(h.value / peak * 88)|round, 2]|max }}px; background: {% if loop.last %}#B42318{% else %}#B7C7BE{% endif %}"></span>{% endfor %}
+          </div>
+          <div class="axis"><span>{{ r.history[0].day if r.history else '' }}</span><span>{{ a.date }}</span></div>
+        </div>
+        <div>
+          <div style="color: #1D6B45; font-size: 13px; font-weight: 600">Why this matters</div>
+          <div style="margin-top: 8px; color: #3D4651">
+            {{ r.label|capitalize }} today: <b>{{ r.value|fmt(1) }}</b> against a usual {{ r.norm|fmt(1) }} (± {{ r.spread|fmt(1) }}){% if r.ratio %}, i.e. {{ r.ratio }}× the norm{% endif %}.
+            {% if r.basis == 'own' %}
+              Relative to the whole organisation the same value is {{ r.z_global }}σ{% if r.z_global < r.z %}, so a global detector would rank it lower{% endif %}.
+            {% else %}The user has fewer than 7 active days of history, so the organisation's norm is used.{% endif %}
+          </div>
+        </div>
+      </div>
+    </details>
+    {% endfor %}
+
+    <section class="card flush">
+      <div class="card-head"><h2>Recent alerts for {{ al.user }}</h2></div>
+      <table class="data" style="min-width: 560px">
+        <tbody>
+        {% for x in a.user_alerts %}
+          <tr><td><a href="/alerts/{{ x.alert_id }}">Day {{ x.day_index }}</a> · rank #{{ x.rank }}</td><td>{{ m.reason_tag(x.top_reason) }}</td><td>{{ m.pill(x.status) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+</div>
+{% endblock %}
