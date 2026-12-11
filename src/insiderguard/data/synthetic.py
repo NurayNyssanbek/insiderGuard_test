@@ -13,6 +13,10 @@ import pandas as pd
 
 from .schema import RAW_COLUMNS
 
+ROLES = [("ITAdmin", "Information Technology", "IT Support"), ("Engineer", "Research and Engineering", "Software"),
+         ("Salesman", "Sales and Marketing", "Sales"), ("Accountant", "Finance", "Accounting"),
+         ("HR Specialist", "Administration", "Human Resources"), ("Technician", "Manufacturing", "Assembly")]
+
 # insider behaviour -> CERT scenario number it imitates
 KINDS: dict[str, int] = {"usb_leak": 1, "job_usb": 2, "email_leak": 4}
 
@@ -50,22 +54,29 @@ def make_demo_data(path: str | Path, n_users: int = 120, n_days: int = 200, seed
             mal = kind is not None and d in mal_days[u]
             today: list[tuple[str, list[str]]] = []
             h0 = rng.normal(8.5, 0.5)
+            # benign but unusual days (backups, deadlines, trips) make the task realistic: they are false alarms
+            spike = None if mal or rng.random() > 0.03 else rng.choice(["usb", "late", "mail"])
+            if spike == "late":
+                today.append(("logon", ["", ts(d, 20.5), u, pc, "Logon"]))
             today.append(("logon", ["", ts(d, h0), u, pc, "Logon"]))
             today.append(("logon", ["", ts(d, h0 + 9), u, pc, "Logoff"]))
             if mal and kind in ("usb_leak", "email_leak"):
                 other = f"PC-{(ui + 7) % n_users:04d}"
                 today.append(("logon", ["", ts(d, 23.5), u, other, "Logon"]))
-            n_usb = rng.poisson(0.2 * habit + (6 if mal and kind in ("usb_leak", "job_usb") else 0))
+            n_usb = rng.poisson(0.2 * habit + (6 if mal and kind in ("usb_leak", "job_usb") else 0)
+                                + (4 if spike == "usb" else 0))
             for _ in range(n_usb):
                 h = 23.6 if mal and kind == "usb_leak" else h0 + rng.uniform(0, 8)
                 today.append(("device", ["", ts(d, h), u, pc, "R:\\", "Connect"]))
-            n_file = rng.poisson(3 * habit + (40 if mal and kind in ("usb_leak", "job_usb") else 0))
+            n_file = rng.poisson(3 * habit + (40 if mal and kind in ("usb_leak", "job_usb") else 0)
+                                 + (25 if spike == "usb" else 0))
             for _ in range(n_file):
-                to_usb = (mal and kind in ("usb_leak", "job_usb")) or rng.random() < 0.03
+                to_usb = (mal and kind in ("usb_leak", "job_usb")) or spike == "usb" or rng.random() < 0.03
                 today.append(("file", ["", ts(d, h0 + rng.uniform(0, 8)), u, pc, "C:\\doc.docx",
                                        "File Copy" if to_usb else "File Open", str(to_usb), "False", "x"]))
-            for _ in range(rng.poisson(5 * habit + (10 if mal and kind == "email_leak" else 0))):
-                ext = (mal and kind == "email_leak") or rng.random() < 0.15
+            for _ in range(rng.poisson(5 * habit + (10 if mal and kind == "email_leak" else 0)
+                                       + (12 if spike == "mail" else 0))):
+                ext = (mal and kind == "email_leak") or (spike == "mail" and rng.random() < 0.7) or rng.random() < 0.15
                 att = "C:\\f.zip(2000)" if (ext and mal) or rng.random() < 0.1 else ""
                 today.append(("email", ["", ts(d, h0 + rng.uniform(0, 8)), u, pc,
                                         "x@gmail.com" if ext else "a@dtaa.com", "", "", f"{u}@dtaa.com", "Send",
@@ -98,4 +109,12 @@ def make_demo_data(path: str | Path, n_users: int = 120, n_days: int = 200, seed
         (sdir / details).write_text("\n".join(lines) + "\n", encoding="utf-8")
         ins.append({"dataset": "demo", "scenario": scenario, "details": details, "user": u, "start": "", "end": ""})
     pd.DataFrame(ins).to_csv(ans_dir / "insiders.csv", index=False)
+
+    ldap_dir = path / "LDAP"
+    ldap_dir.mkdir(exist_ok=True)
+    ldap = pd.DataFrame([{"employee_name": f"Employee {i}", "user_id": u, "email": f"{u}@dtaa.com",
+                          "role": ROLES[i % len(ROLES)][0], "business_unit": "1",
+                          "functional_unit": ROLES[i % len(ROLES)][1], "department": ROLES[i % len(ROLES)][2],
+                          "team": f"Team {i % 9 + 1}", "supervisor": "Manager"} for i, u in enumerate(users)])
+    ldap.to_csv(ldap_dir / f"{start:%Y-%m}.csv", index=False)
     return path
