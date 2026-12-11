@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Alerts{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <div class="eyebrow">Alerts</div>
+    <h1>Day {{ day }} · top {{ k }} suspicious user-days <span class="muted" style="font-weight: 500; font-size: 18px">{{ date }}</span></h1>
+  </div>
+  <form method="get" action="/alerts" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+    <input type="hidden" name="k" value="{{ k }}"><input type="hidden" name="status" value="{{ status }}">
+    <label class="inline">Day {{ m.day_select(days, day) }}</label>
+    <div class="seg" role="group" aria-label="Daily budget K">
+      {% for opt in [5, 10, 20] %}<a class="{% if opt == k %}on{% endif %}" href="/alerts?day={{ day }}&k={{ opt }}&status={{ status }}">K = {{ opt }}</a>{% endfor %}
+    </div>
+  </form>
+</div>
+
+<div class="chips">
+  <span class="muted" style="font-size: 13px; margin-right: 4px">Status</span>
+  {% for s in statuses %}
+    <a class="chip-btn {% if s == status %}on{% endif %}" href="/alerts?day={{ day }}&k={{ k }}&status={{ s }}">{{ s }} · {{ counts[s] }}</a>
+  {% endfor %}
+  <span class="muted" style="margin-left: auto; font-size: 13px">Sorted by hybrid score ↓ · {{ "{:,}".format(n_scored) }} user-days scored</span>
+</div>
+
+<section class="card flush">
+  <table class="data">
+    <thead><tr><th>Rank</th><th>User</th><th>Role</th><th>Risk score</th><th>Top reason</th><th>Status</th><th><span class="sr-only">Open</span></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      {% set z = r.top_reason.z if r.top_reason else none %}
+      <tr>
+        <td class="mono muted">#{{ r.rank }}</td>
+        <td><a href="/alerts/{{ r.alert_id }}" style="font-weight: 600">{{ r.user }}</a></td>
+        <td>{{ r.role or '—' }}</td>
+        <td><div class="score-cell"><span style="font-weight: 700; min-width: 44px">{{ (r.score * 100)|round(1) }}</span>{{ m.meter(z) }}</div></td>
+        <td>{{ m.reason_tag(r.top_reason) }}</td>
+        <td>{{ m.pill(r.status) }}</td>
+        <td style="text-align: right"><a class="btn" href="/alerts/{{ r.alert_id }}">Open</a></td>
+      </tr>
+    {% else %}<tr><td colspan="7" class="empty">No alerts match this filter.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+<div class="muted small">Risk score = 100 × [w · rank(personal statistical) + (1 − w) · rank(IF + profile)], ranks taken within the day; w = {{ meta.hybrid_weight }} chosen on validation. Meter = strongest personal deviation (σ).</div>
+{% endblock %}

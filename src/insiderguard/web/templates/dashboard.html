@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <div class="eyebrow">Dashboard</div>
+    <h1>Security overview · day {{ d.day_index }} <span class="muted" style="font-weight: 500; font-size: 18px">{{ d.date }}</span></h1>
+  </div>
+  <form method="get" action="/"><label class="inline">Day {{ m.day_select(days, d.day_index) }}</label></form>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="label">Monitored users</div><div class="value">{{ "{:,}".format(d.users) }}</div><div class="sub">with a behavioral profile</div></div>
+  <div class="kpi"><div class="label">Active today</div><div class="value">{{ "{:,}".format(d.active_today) }}</div><div class="sub">user-days scored · {{ d.cold_today }} cold start</div></div>
+  <div class="kpi"><div class="label">Alerts today</div><div class="value">{{ d.alerts_today }}</div><div class="sub">daily budget K = {{ k_main }}</div></div>
+  <div class="kpi"><div class="label">Open alerts · 7 days</div><div class="value">{{ d.open_week }}</div><div class="sub">{{ d.reviewed_week }} reviewed</div></div>
+  <div class="kpi"><div class="label">Confirmed · 7 days</div><div class="value">{{ d.confirmed_week }}</div><div class="sub">analyst verdicts</div></div>
+</div>
+
+<div class="row">
+  <section class="card grow-2">
+    <div class="head" style="align-items: center">
+      <h2>Anomalous activity · last 30 days</h2>
+      <div class="legend"><span><i style="background: #9DB8A8"></i>User-days with strong personal deviation (score ≥ 3σ)</span><span><i style="background: #B42318"></i>Confirmed by analyst</span></div>
+    </div>
+    {% set peak = [d.activity|map(attribute='strong')|max, 1]|max %}
+    <div class="bars" style="height: 190px; margin-top: 16px">
+      {% for a in d.activity %}
+        <span title="day {{ a.day_index }}: {{ a.strong }} strong deviations, {{ a.confirmed }} confirmed" style="height: 100%">
+          <span style="display: block; background: #9DB8A8; border-radius: 2px 2px 0 0; height: {{ ((a.strong - a.confirmed) / peak * 180)|round }}px"></span>
+          <span style="display: block; background: #B42318; height: {{ (a.confirmed / peak * 180)|round }}px"></span>
+        </span>
+      {% endfor %}
+    </div>
+    <div class="axis"><span>day {{ d.activity[0].day_index if d.activity else '' }}</span><span>day {{ d.day_index }}</span></div>
+  </section>
+  <section class="card grow-1">
+    <h2 style="margin-bottom: 14px">Top alert reasons · 7 days</h2>
+    {% set top = [d.domains|map(attribute='n')|max if d.domains else 1, 1]|max %}
+    <div style="display: flex; flex-direction: column; gap: 12px">
+      {% for x in d.domains %}
+      <div>
+        <div style="display: flex; justify-content: space-between; font-size: 13px"><span>{{ x.name }} activity</span><span class="mono">{{ x.n }}</span></div>
+        <span class="hbar"><span style="width: {{ (x.n / top * 100)|round }}%"></span></span>
+      </div>
+      {% else %}<div class="muted">No alerts in the last 7 days.</div>{% endfor %}
+    </div>
+  </section>
+</div>
+
+<section class="card flush">
+  <div class="card-head"><h2>Latest alerts</h2><a href="/alerts?day={{ d.day_index }}" style="font-weight: 600; font-size: 13px">View all alerts</a></div>
+  <table class="data">
+    <tbody>
+    {% for r in d.latest %}
+      {% set z = r.top_reason.z if r.top_reason else none %}
+      <tr>
+        <td style="width: 70px"><span class="sev pill {{ m.sev(z) }}">#{{ r.rank }}</span></td>
+        <td><a href="/alerts/{{ r.alert_id }}" style="font-weight: 600">{{ r.user }}</a> <span class="muted">· {{ r.role or 'unknown role' }}</span></td>
+        <td>{{ m.reason_tag(r.top_reason) }}</td>
+        <td>{{ m.pill(r.status) }}</td>
+        <td style="text-align: right" class="muted">Day {{ r.day_index }}</td>
+      </tr>
+    {% else %}<tr><td class="empty">No alerts for this day.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}
