@@ -1,0 +1,23 @@
+{% macro pill(status) -%}
+  {%- set css = {'New': 'New', 'Confirmed': 'Confirmed', 'In review': 'review', 'Benign': 'Benign'} -%}
+  <span class="pill {{ css.get(status, 'New') }}">{{ status }}</span>
+{%- endmacro %}
+
+{% macro sev(z) -%}{% if z is none %}calm{% elif z >= 5 %}hot{% elif z >= 3 %}warm{% else %}calm{% endif %}{%- endmacro %}
+
+{% macro color(z) -%}{% if (z or 0) >= 5 %}#B42318{% elif (z or 0) >= 3 %}#C4570A{% else %}#1D6B45{% endif %}{%- endmacro %}
+
+{% macro meter(z) -%}
+  {%- set w = [((z or 0) / 8 * 100)|round|int, 100]|min -%}
+  <span class="meter"><span style="width: {{ [w, 4]|max }}%; background: {{ color(z) }}"></span></span>
+{%- endmacro %}
+
+{% macro reason_tag(r) -%}
+  {%- if r -%}<span class="tag">{{ r.feature }} {% if r.ratio %}{{ r.ratio }}× norm{% else %}z {{ r.z }}{% endif %}</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro day_select(days, current, name='day') -%}
+  <select name="{{ name }}" onchange="this.form.submit()" aria-label="Day">
+    {% for d in days|reverse %}<option value="{{ d }}" {% if d == current %}selected{% endif %}>{{ d }}</option>{% endfor %}
+  </select>
+{%- endmacro %}
