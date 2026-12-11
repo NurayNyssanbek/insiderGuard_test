@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}Users{% endblock %}
+{% block content %}
+<div>
+  <div class="eyebrow">Users</div>
+  <h1>Employees · {{ "{:,}".format(total) }} {% if show == 'alerts' %}with alerts{% elif show == 'cold' %}in cold start{% else %}monitored{% endif %}</h1>
+</div>
+<form method="get" action="/users" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+  <label class="sr-only" for="q">Search users</label>
+  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Search by user ID or role" style="flex: 1 1 260px; max-width: 380px">
+  <label class="inline">Role
+    <select name="role" onchange="this.form.submit()"><option value="">All roles</option>
+      {% for r in roles %}<option value="{{ r }}" {% if r == role %}selected{% endif %}>{{ r }}</option>{% endfor %}</select>
+  </label>
+  <label class="inline">Show
+    <select name="show" onchange="this.form.submit()">
+      <option value="alerts" {% if show == 'alerts' %}selected{% endif %}>With alerts (eval period)</option>
+      <option value="all" {% if show == 'all' %}selected{% endif %}>All users</option>
+      <option value="cold" {% if show == 'cold' %}selected{% endif %}>Cold start</option>
+    </select>
+  </label>
+  <button class="btn" type="submit">Search</button>
+</form>
+<section class="card flush">
+  <table class="data">
+    <thead><tr><th>User</th><th>Role · department</th><th>Active days</th><th>Alerts</th><th>Max score</th><th>Last alert</th><th>Profile</th><th><span class="sr-only">Open</span></th></tr></thead>
+    <tbody>
+    {% for u in rows %}
+      <tr>
+        <td><a href="/users/{{ u.user }}" style="font-weight: 600">{{ u.user }}</a></td>
+        <td>{{ u.role or '—' }}{% if u.department %} · <span class="muted">{{ u.department }}</span>{% endif %}</td>
+        <td class="mono">{{ u.active_days }}</td>
+        <td><span class="pill {% if u.alerts >= 3 %}hot{% else %}calm{% endif %}">{{ u.alerts }}</span></td>
+        <td style="font-weight: 700">{{ ((u.max_score or 0) * 100)|round(1) }}</td>
+        <td>{% if u.last_alert %}{{ u.last_alert.date() if u.last_alert.date is defined else u.last_alert }}{% else %}—{% endif %}</td>
+        <td>{% if u.cold_start_now %}<span class="pill cold">Cold start</span>{% else %}<span class="pill ready">Ready</span>{% endif %}</td>
+        <td style="text-align: right"><a class="btn" href="/users/{{ u.user }}">Profile</a></td>
+      </tr>
+    {% else %}<tr><td colspan="8" class="empty">No users match.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <div class="pager">
+    <span>Page {{ page_no }} of {{ pages }}</span>
+    <span style="display: flex; gap: 6px">
+      {% set qs = 'q=' ~ q ~ '&role=' ~ role ~ '&show=' ~ show %}
+      {% if page_no > 1 %}<a class="btn" href="/users?{{ qs }}&page_no={{ page_no - 1 }}">Previous</a>{% endif %}
+      {% if page_no < pages %}<a class="btn" href="/users?{{ qs }}&page_no={{ page_no + 1 }}">Next</a>{% endif %}
+    </span>
+  </div>
+</section>
+{% endblock %}

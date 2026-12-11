@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% import "_macros.html" as m %}
+{% block title %}{{ p.user.user }}{% endblock %}
+{% block content %}
+{% set u = p.user %}
+<div class="eyebrow"><a href="/users">Users</a> › User profile</div>
+<div class="head" style="align-items: center">
+  <div style="display: flex; align-items: center; gap: 14px">
+    <span class="avatar lg">{{ u.user[:1] }}</span>
+    <div><h1 style="margin: 0; font-size: 24px">{{ u.user }}</h1>
+      <div class="muted">{{ u.role or 'unknown role' }}{% if u.department %} · {{ u.department }}{% endif %} · {{ u.active_days }} active days</div></div>
+  </div>
+  {% if p.alerts %}<a class="btn primary" href="/alerts/{{ p.alerts[0].alert_id }}">Open latest alert</a>{% endif %}
+</div>
+
+<section class="card">
+  <div class="head" style="align-items: center">
+    <h2>Daily hybrid risk score · up to day {{ p.day_index }} ({{ p.date }})</h2>
+    <div class="legend"><span><i style="background: #B7C7BE"></i>Normal day</span><span><i style="background: #B42318"></i>In top-{{ k_main }} queue</span></div>
+  </div>
+  <div class="bars" style="height: 200px; margin-top: 16px; gap: 5px">
+    {% for s in p.series %}<span title="day {{ s.day_index }}: {{ (s.score * 100)|round(1) }}" style="height: {{ [(s.score * 196)|round, 2]|max }}px; background: {% if s.in_queue %}#B42318{% else %}#B7C7BE{% endif %}"></span>{% endfor %}
+  </div>
+  <div class="axis"><span>day {{ p.series[0].day_index if p.series else '' }}</span><span>day {{ p.day_index }}</span></div>
+</section>
+
+<section class="card flush">
+  <div class="card-head"><h2>Personal norm vs day {{ p.day_index }}</h2>
+    <span class="muted small">{% if p.cold %}Cold start: fewer than 7 previous active days, organisation norm shown{% else %}Norm = mean ± std over the previous 30 active days (current day excluded){% endif %}</span></div>
+  <table class="data" style="min-width: 760px">
+    <thead><tr><th>Feature</th><th>Own norm</th><th>Today</th><th>Personal deviation</th><th>Org average</th></tr></thead>
+    <tbody>
+    {% for n in p.norms[:8] %}
+      <tr><td><span class="mono">{{ n.feature }}</span> <span class="muted small">{{ n.label }}</span></td>
+        <td>{{ n.mean|fmt(1) }} ± {{ n.std|fmt(1) }}</td>
+        <td style="font-weight: 700">{{ n.value|fmt(1) }}</td>
+        <td><span class="pill {{ m.sev(n.z) }}">{% if n.z >= 3 %}▲ {% endif %}{{ n.z|fmt(1) }}σ</span></td>
+        <td class="muted">{{ n.org|fmt(1) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<div class="row">
+  <section class="card grow-2" style="overflow-x: auto">
+    <h2 style="margin-bottom: 12px">Deviation from own norm · last {{ p.heat_days|length }} days</h2>
+    <div class="heat" style="grid-template-columns: 190px repeat({{ p.heat_days|length }}, minmax(34px, 1fr)); min-width: 560px">
+      <span></span>{% for d in p.heat_days %}<span class="muted" style="text-align: center">{{ d }}</span>{% endfor %}
+      {% for row in p.heat %}
+        <span class="mono" style="display: flex; align-items: center; color: #3D4651">{{ row.feature }}</span>
+        {% for v in row.cells %}
+          {% if v is none %}<span class="cell" style="background: #F4F6F8; color: #5B6470">–</span>
+          {% else %}<span class="cell" style="background: {% if v >= 3 %}#B42318{% elif v >= 2 %}#E0723A{% elif v >= 1 %}#F6C9A8{% else %}#EEF2F6{% endif %}; color: {% if v >= 2 %}#fff{% else %}#1B1F24{% endif %}">{{ v|fmt(1) }}</span>{% endif %}
+        {% endfor %}
+      {% endfor %}
+    </div>
+  </section>
+  <section class="card grow-1">
+    <h2 style="margin-bottom: 12px">Alert history</h2>
+    {% for x in p.alerts %}
+      <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-top: 1px solid #EDF0F3; gap: 8px">
+        <div><a href="/alerts/{{ x.alert_id }}" style="font-weight: 600">Day {{ x.day_index }} · rank #{{ x.rank }}</a>
+          <div class="mono muted small">{{ x.top_reason.feature }} {{ x.top_reason.z }}σ</div></div>
+        {{ m.pill(x.status) }}
+      </div>
+    {% else %}<div class="muted">No alerts in the evaluation period.</div>{% endfor %}
+  </section>
+</div>
+{% endblock %}
