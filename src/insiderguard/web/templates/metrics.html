@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Model analytics{% endblock %}
+{% block content %}
+{% if not v %}<div class="card empty">No results yet: run <span class="mono">insiderguard run</span>.</div>{% else %}
+<div>
+  <div class="eyebrow">Model analytics</div>
+  <h1>Chronological test · CERT {{ v.meta.dataset }} · from {{ v.meta.split.test_start }}</h1>
+  <div class="muted" style="margin-top: 4px">{{ "{:,}".format(v.meta.user_days) }} user-days · {{ v.meta.users }} users · {{ v.meta.malicious_user_days }} malicious · cold start {{ v.meta.cold_start_share|pct }}</div>
+</div>
+
+<div class="kpis">
+  <div class="kpi"><div class="label">Malicious user-days in test</div><div class="value">{{ v.tiles.positives }}</div></div>
+  <div class="kpi"><div class="label">Found by hybrid at K = {{ v.k }}</div><div class="value">{{ v.tiles.hits }}</div><div class="sub">insiders caught: {{ v.tiles.insiders }}</div></div>
+  <div class="kpi"><div class="label">Hybrid vs global IF, Recall@{{ v.k }}</div><div class="value" style="color: #1D6B45">{% if v.tiles.ratio %}{{ v.tiles.ratio|fmt(2) }}×{% else %}—{% endif %}</div></div>
+  <div class="kpi"><div class="label">Hybrid Precision@{{ v.k }}</div><div class="value">{{ v.tiles.precision|pct }}</div></div>
+</div>
+
+<section class="card">
+  <div class="head" style="align-items: center; margin-bottom: 14px">
+    <h2>Recall@{{ v.k }} by detector · 95% bootstrap CI over days</h2>
+    <div class="legend"><span><i style="background: #8A949F"></i>Global</span><span><i style="background: #3E8E63"></i>With personal profile</span><span><i style="background: #124A2F"></i>Hybrid</span></div>
+  </div>
+  <div style="display: flex; flex-direction: column; gap: 12px">
+  {% for r in v.rows %}
+    {% set c = '#124A2F' if r.key == 'hybrid' else ('#3E8E63' if r.key in ['personal_stat', 'profile_if'] else '#8A949F') %}
+    <div style="display: grid; grid-template-columns: 200px minmax(0, 1fr) 150px; gap: 14px; align-items: center">
+      <span style="{% if r.key == 'hybrid' %}font-weight: 700{% endif %}">{{ r.model }}</span>
+      <span style="display: block; position: relative; height: 22px; background: #F4F6F8; border-radius: 4px">
+        <span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{ (r.recall / v.max_recall * 92)|round(1) }}%; background: {{ c }}; border-radius: 4px"></span>
+        {% if r.ci_low is not none %}<span title="95% CI" style="position: absolute; top: 9px; height: 4px; left: {{ (r.ci_low / v.max_recall * 92)|round(1) }}%; width: {{ ((r.ci_high - r.ci_low) / v.max_recall * 92)|round(1) }}%; background: #1B1F24; opacity: .45; border-radius: 2px"></span>{% endif %}
+      </span>
+      <span class="mono" style="text-align: right">{{ r.recall|fmt(3) }} <span class="muted small">[{{ r.ci_low|fmt(3) }}–{{ r.ci_high|fmt(3) }}]</span></span>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+
+<section class="card flush">
+  <div class="card-head"><h2>All metrics · test period</h2><span class="muted small">Seeds: mean ± std of Recall@{{ v.k }} over {{ v.meta.n_seeds }} seeds (LOF: seed {{ v.meta.seed }} only)</span></div>
+  <table class="data">
+    <thead><tr><th>Detector</th>{% for k in v.ks %}<th>R@{{ k }}</th>{% endfor %}<th>P@{{ v.k }}</th><th>AP</th><th>ROC-AUC</th><th>False alerts / day</th><th>Seeds R@{{ v.k }}</th></tr></thead>
+    <tbody>
+    {% for r in v.rows %}
+      {% set p = (v.pivot|selectattr('model', 'equalto', r.model)|list)[0] %}
+      <tr class="{% if r.key == 'hybrid' %}hl{% endif %} mono">
+        <td style="font-family: Inter, sans-serif">{{ r.model }}</td>
+        {% for k in v.ks %}<td>{{ p[k]|fmt(3) }}</td>{% endfor %}
+        <td>{{ r.precision|fmt(3) }}</td><td>{{ r.AP|fmt(3) }}</td><td>{{ r.ROC_AUC|fmt(3) }}</td>
+        <td>{{ r.false_alerts_per_day|fmt(2) }}</td>
+        <td>{{ r.seed_mean|fmt(3) }} ± {{ r.seed_std|fmt(3) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<div class="row">
+  <section class="card grow-1">
+    <h2 style="margin-bottom: 10px">Hypotheses</h2>
+    <div style="display: flex; flex-direction: column; gap: 12px">
+    {% for h in v.hypotheses %}
+      <div><b>{{ h.id }}</b> · {{ h.text }} — {% if h.ok %}<span style="color: #1D6B45; font-weight: 600">supported</span>{% else %}<span style="color: #8A4A00; font-weight: 600">not supported</span>{% endif %}
+        <div class="muted small mono">{{ h.detail }}</div></div>
+    {% endfor %}
+    </div>
+  </section>
+  <section class="card grow-1">
+    <h2 style="margin-bottom: 10px">Run</h2>
+    <div class="mono small" style="line-height: 1.8; color: #3D4651">
+      val from {{ v.meta.split.val_start }} · test from {{ v.meta.split.test_start }}<br>
+      hybrid = {{ v.hybrid.components|join(' + ') }}, w = {{ v.hybrid.weight }} (validation Recall@{{ v.k }}:
+      {% for w, r in v.hybrid.validation_search.items() %}{{ w }}→{{ r|fmt(3) }}{% if not loop.last %}, {% endif %}{% endfor %})<br>
+      explanation match: {{ v.explanation.match_rate|pct }} of {{ v.explanation.detected_true_positives }}<br>
+      runtime: {{ v.runtime.total_s }} s total · {{ v.runtime.seconds_per_day }} s per simulated day
+    </div>
+  </section>
+</div>
+{% endif %}
+{% endblock %}
