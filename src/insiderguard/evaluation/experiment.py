@@ -54,13 +54,24 @@ def prepare(settings: Settings, data: pd.DataFrame | None = None, log=print):
     return data, info, profiles
 
 
+# LOF is slow on hundreds of thousands of rows; its seed variation is not part of the hypotheses
+SEED_SKIP = {"lof"}
+
+
 def _score_all(settings: Settings, data: pd.DataFrame, profiles: Profiles, seed: int,
-               weight: float | None = None):
+               weight: float | None = None, reuse: dict[str, np.ndarray] | None = None, log=None):
+    """Fit and score every detector. With `reuse`, deterministic detectors (and SEED_SKIP) keep their scores."""
     train = (data["split"] == "train").to_numpy()
     scores, names = {}, {}
     for det in build_detectors(settings.detectors):
-        scores[det.key] = det.fit(profiles, train, seed).score(profiles)
         names[det.key] = det.name
+        if reuse is not None and (not det.stochastic or det.key in SEED_SKIP):
+            scores[det.key] = reuse[det.key]
+            continue
+        t = time.time()
+        scores[det.key] = det.fit(profiles, train, seed).score(profiles)
+        if log:
+            log(f"  {det.name:<26} seed {seed}: {time.time() - t:.1f} s")
     a, b = settings.hybrid.components
     search: dict[float, float] = {}
     if weight is None:
@@ -82,7 +93,7 @@ def run_experiment(settings: Settings, data: pd.DataFrame | None = None, log=pri
     ev = settings.evaluation
     seed0 = ev.seeds[0]
     t1 = time.time()
-    scores, names, weight, search = _score_all(settings, data, profiles, seed0)
+    scores, names, weight, search = _score_all(settings, data, profiles, seed0, log=log)
     t_score = time.time() - t1
     log(f"hybrid weight chosen on validation: {weight}  (Recall@{ev.k_main} on val: {search})")
 
@@ -100,8 +111,10 @@ def run_experiment(settings: Settings, data: pd.DataFrame | None = None, log=pri
 
     seed_rows = []
     for seed in ev.seeds:
-        s_scores = scores if seed == seed0 else _score_all(settings, data, profiles, seed, weight)[0]
+        s_scores = scores if seed == seed0 else _score_all(settings, data, profiles, seed, weight, scores, log)[0]
         for key, s in s_scores.items():
+            if key in SEED_SKIP and seed != seed0:
+                continue
             seed_rows.append({"model": names[key], "key": key, "seed": seed,
                               "recall": budget_metrics(s, data, test, ev.k_main)["recall"],
                               "AP": ranking_metrics(s, data, test)["AP"]})
@@ -117,7 +130,8 @@ def run_experiment(settings: Settings, data: pd.DataFrame | None = None, log=pri
             "user_days": len(data), "users": int(data["user"].nunique()), "days": int(n_days),
             "malicious_user_days": int(data["label"].sum()), "split": info.as_dict(),
             "split_summary": json.loads(summarize(data, data["split"]).to_json(orient="index", date_format="iso")),
-            "cold_start_share": float(data["cold_start"].mean()), "k_main": ev.k_main, "seed": seed0}
+            "cold_start_share": float(data["cold_start"].mean()), "k_main": ev.k_main, "seed": seed0,
+            "n_seeds": len(ev.seeds)}
     return ExperimentResult(data, info, profiles, scores, names, weight, search, table, seeds,
                             explanation, runtime, meta)
 

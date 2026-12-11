@@ -33,7 +33,7 @@ def explain_row(i: int, profiles: Profiles, top_n: int = 3) -> list[dict]:
             "value": round(value, 2),
             "norm": round(norm, 2),
             "spread": round(float(spread), 2),
-            "ratio": round(value / norm, 1) if norm > 0.05 else None,
+            "ratio": round(value / norm, 1) if norm >= 0.5 else None,
             "z": round(float(z[feature]), 1),
             "z_global": round(float(profiles.z_global.at[i, feature]), 1),
             "basis": basis,
