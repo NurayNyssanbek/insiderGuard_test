@@ -1,0 +1,10 @@
+# Google Colab: raw logs on the fast local disk, features and results on Google Drive (they persist).
+dataset: r5.2
+paths:
+  raw_dir: /content/raw
+  features: /content/drive/MyDrive/insiderguard/features
+  outputs: /content/drive/MyDrive/insiderguard/outputs
+detectors:
+  lof:
+    enabled: true
+    max_fit_rows: 20000
