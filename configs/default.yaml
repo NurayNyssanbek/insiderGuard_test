@@ -1,0 +1,47 @@
+# InsiderGuard default configuration.
+# Paths are relative to the repository root unless absolute.
+
+dataset: r5.2                 # r5.2 (main) | r6.2 (control) | demo (synthetic)
+
+paths:
+  raw_dir: data/raw           # extracted CERT release: data/raw/r5.2/{logon,device,file,email,http}.csv + answers/
+  features: data/features     # cached user-day feature tables (Parquet)
+  outputs: outputs            # experiment results, daily alerts, verdicts
+
+features:
+  chunk_size: 2000000         # rows per CSV chunk when reading raw logs
+  work_hours: [8, 18]         # after-hours = before 08:00, from 18:00, or weekend
+  internal_domain: dtaa.com   # e-mails to any other domain count as external
+
+split:                        # chronological, by calendar day
+  train: 0.6
+  val: 0.2
+  test: 0.2
+
+profile:
+  window: 30                  # previous active days in the personal baseline
+  min_days: 7                 # fewer days -> cold start, fall back to the global norm
+  sd_smoothing: 1.0           # z = (x - mean) / (std + smoothing); stabilises sparse count features
+
+detectors:
+  iforest:
+    n_estimators: 200
+    max_samples: 2048
+    max_fit_rows: 300000
+  lof:
+    enabled: true
+    n_neighbors: 20
+    max_fit_rows: 50000
+
+hybrid:
+  components: [personal_stat, profile_if]
+  weights: [0.25, 0.5, 0.75]  # chosen on validation only, by Recall@K at k_main
+
+evaluation:
+  k_list: [5, 10, 20, 50, 100]
+  k_main: 10
+  seeds: [42, 1, 2, 3, 4]
+  n_boot: 1000
+
+explain:
+  top_n: 3

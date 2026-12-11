@@ -1,0 +1,18 @@
+# CERT data must never be committed (license forbids redistribution)
+data/*
+!data/README.md
+!data/checksums.sha256
+outputs/*
+!outputs/.gitkeep
+
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.DS_Store
+.idea/
+.vscode/
