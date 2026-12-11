@@ -34,3 +34,20 @@ def settings(tmp_path, raw_dir):
     s.evaluation.n_boot = 100
     s.detectors.lof.max_fit_rows = 2000
     return s
+
+
+@pytest.fixture(scope="session")
+def exported(tmp_path_factory, raw_dir):
+    """Run the whole pipeline once on the synthetic data; returns (settings, result)."""
+    from insiderguard.pipeline import run
+
+    base = tmp_path_factory.mktemp("run")
+    s = load_settings(dataset="demo")
+    s.paths.raw_dir = str(raw_dir.parent)
+    s.paths.features = str(base / "features")
+    s.paths.outputs = str(base / "outputs")
+    s.evaluation.seeds = (42, 1)
+    s.evaluation.n_boot = 100
+    s.detectors.lof.max_fit_rows = 2000
+    result = run(s, log=lambda _: None)
+    return s, result
