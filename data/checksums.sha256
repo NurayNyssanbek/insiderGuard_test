@@ -1,0 +1,4 @@
+# sha256  file (relative to data/). Fill in after the first verified download:
+#   python -c "from insiderguard.data.validate import sha256_file; print(sha256_file('data/r5.2.tar.bz2'))"
+# <sha256>  r5.2.tar.bz2
+# <sha256>  answers.tar.bz2
